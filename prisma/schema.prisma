@@ -1,0 +1,194 @@
+// prisma/schema.prisma
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id               String            @id @default(uuid())
+  email            String            @unique
+  name             String
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  profile          CandidateProfile?
+  preferences      CandidatePreference?
+  recommendations  DailyRecommendation[]
+  applications     Application[]
+  auditLogs        AuditLog[]
+}
+
+model CandidateProfile {
+  id                String         @id @default(uuid())
+  userId            String         @unique
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName          String
+  email             String
+  phone             String?
+  location          String         // e.g., Nuremberg, Germany
+  summary           String?
+  university        String         // FAU Erlangen-Nürnberg
+  degree            String         // M.Sc. Mechanical & Electromobility Engineering
+  languages         String         // JSON string: ["English (Fluent)", "German (Intermediate)"]
+  parsedRaw         String?        // Full raw candidate profile JSON
+  isApproved        Boolean        @default(true)
+  claims            ResumeClaim[]
+  versions          ResumeVersion[]
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+}
+
+model ResumeClaim {
+  id                String           @id @default(uuid())
+  profileId         String
+  profile           CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  category          String           // EXPERIENCE, EDUCATION, TECHNICAL_SKILL, DOMAIN_SKILL, TOOL, CERTIFICATION, METRIC
+  claimText         String
+  employer          String?
+  startDate         String?
+  endDate           String?
+  isVerified        Boolean          @default(true)
+  hasPlaceholder    Boolean          @default(false)
+  placeholderDetail String?
+  createdAt         DateTime         @default(now())
+}
+
+model CandidatePreference {
+  id                       String   @id @default(uuid())
+  userId                   String   @unique
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetRoles              String   // JSON string array e.g. ["Master's Thesis", "Electromobility Engineer", "Werkstudent"]
+  targetLocations          String   // JSON string array e.g. ["Nuremberg", "Erlangen", "Munich", "Stuttgart", "Remote"]
+  preferredIndustries      String   // JSON string array e.g. ["Automotive", "Electromobility", "Robotics", "Automation"]
+  minSalary                Int      @default(0)
+  remotePreference         String   @default("HYBRID") // REMOTE, HYBRID, ONSITE, ANY
+  maxPostingAgeDays        Int      @default(14)
+  minMatchScore            Int      @default(50)
+  excludedCompanies        String   @default("[]")
+  prioritizeWorkingStudent Boolean  @default(true)
+  languagePreference       String   @default("BOTH") // EN, DE, BOTH
+  scoringWeights           String   // JSON string of Fit Weights
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+}
+
+model Job {
+  id                      String   @id @default(uuid())
+  externalId              String?
+  source                  String   // ARBEITNOW, REMOTIVE, GREENHOUSE, LEVER, SMARTRECRUITERS, PLAYWRIGHT
+  title                   String
+  company                 String
+  location                String
+  workArrangement         String   // REMOTE, HYBRID, ONSITE
+  employmentType          String   // FULL_TIME, PART_TIME, MASTER_THESIS, WERKSTUDENT
+  salaryRange             String?
+  postingDate             DateTime @default(now())
+  directUrl               String   @unique
+  rawDescription          String
+  requiredQualifications String?  // JSON string array
+  preferredQualifications String?  // JSON string array
+  language                String   @default("EN") // EN or DE
+  isActive                Boolean  @default(true)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+  matches                 JobMatch[]
+}
+
+model JobMatch {
+  id                         String              @id @default(uuid())
+  jobId                      String
+  job                        Job                 @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  overallMatchScore          Int
+  interviewPotentialScore    Int
+  recommendationCategory     String              // BEST_FIT, TRANSFERABLE_FIT, STRETCH
+  whyApply                   String              // 1-2 concise sentences
+  largestGap                 String              // 1 concise sentence identifying risk/gap
+  matchingSkills             String              // JSON string array
+  transferableSkills         String              // JSON string array
+  missingRequirements        String              // JSON string array
+  resumeEvidence             String              // JSON string array of claim texts
+  applicationEffort          String              // LOW, MEDIUM, HIGH
+  requiresUserVerification   String              // JSON string array
+  confidence                 Float
+  createdAt                  DateTime            @default(now())
+  recommendation             DailyRecommendation?
+  application                Application?
+}
+
+model DailyRecommendation {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobMatchId      String   @unique
+  jobMatch        JobMatch @relation(fields: [jobMatchId], references: [id], onDelete: Cascade)
+  rank            Int
+  date            String   // YYYY-MM-DD
+  status          String   @default("RECOMMENDED") // RECOMMENDED, REVIEW_NEEDED, APPROVED, PREPARING_MATERIALS, READY_FOR_REVIEW, APPLICATION_SUBMITTED, REJECTED, SAVED_FOR_LATER, INTERVIEW, OFFER
+  createdAt       DateTime @default(now())
+}
+
+model Application {
+  id              String         @id @default(uuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobMatchId      String         @unique
+  jobMatch        JobMatch       @relation(fields: [jobMatchId], references: [id], onDelete: Cascade)
+  stage           String         @default("DISCOVERED") 
+                                 // DISCOVERED, RECOMMENDED, APPROVED, MATERIALS_IN_PROGRESS, READY_TO_APPLY, APPLIED, FOLLOW_UP_DUE, RECRUITER_SCREEN, INTERVIEW, FINAL_INTERVIEW, OFFER, REJECTED, WITHDRAWN
+  tailoredResume  ResumeVersion?
+  coverLetter     CoverLetter?
+  outreachMessages OutreachMessage[]
+  notes           String?
+  appliedAt       DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+model ResumeVersion {
+  id              String       @id @default(uuid())
+  applicationId   String?      @unique
+  application     Application? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  profileId       String
+  profile         CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  language        String       @default("EN") // EN or DE
+  contentJson     String       // Complete resume payload
+  diffSummary     String       // Markdown summary explaining modifications
+  truthLockPassed Boolean      @default(true)
+  createdAt       DateTime     @default(now())
+}
+
+model CoverLetter {
+  id              String      @id @default(uuid())
+  applicationId   String      @unique
+  application     Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  language        String      @default("EN") // EN or DE
+  bodyShort       String
+  bodyStandard    String
+  bodyDetailed    String
+  truthLockPassed Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+}
+
+model OutreachMessage {
+  id              String      @id @default(uuid())
+  applicationId   String
+  application     Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  recipientRole   String      // RECRUITER, HIRING_MANAGER, TEAMMATE, ALUMNI
+  tone            String      // CONVERSATIONAL, PROFESSIONAL, CONCISE
+  sequenceStage   String      // INITIAL, FOLLOWUP_1, POST_APPLICATION, THANK_YOU
+  messageText     String
+  createdAt       DateTime    @default(now())
+}
+
+model AuditLog {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action          String
+  details         String
+  createdAt       DateTime @default(now())
+}
